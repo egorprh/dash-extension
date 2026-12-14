@@ -9,6 +9,7 @@ import type { NetworkType, PrivateAPIClient } from '../../../types'
 import type { EstimateWithdrawalFeePayload } from '../../../types/messages/payloads/EstimateWithdrawalFeePayload'
 import type { PendingAssetLock } from '../../../types/messages/response/ListPendingAssetLocksResponse'
 import { trackShieldedSync } from '../../utils/shieldedSync'
+import { SHIELDED_TOKEN_SIGNING_KEY_REQUIRED } from './constants'
 
 export interface TransferTxResult {
   txHash: string
@@ -133,7 +134,7 @@ export class TransferApi {
     const keys = await loadSigningKeys(this.sdk, this.extensionAPI, identity)
     const key = pickSigningKey(keys, [{ purpose: 'AUTHENTICATION', securityLevel: 'CRITICAL' }])
 
-    if (key == null) throw new Error('This identity has no private key that can sign a shielded token transfer')
+    if (key == null) throw new Error(SHIELDED_TOKEN_SIGNING_KEY_REQUIRED)
 
     return { identity, keyId: key.keyId, tokenId, amount: amount.toString(), password }
   }

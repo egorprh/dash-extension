@@ -15,7 +15,6 @@ export function ShieldedTokensOverview ({ hide, scope }: { hide: boolean, scope:
       <Text size='lg' weight='medium' className='!text-dash-primary-dark-blue/48 !tracking-[-0.03em]'>
         Shielded tokens
       </Text>
-      <ShieldedTokenLookup isLoading={isLoading} onLoad={async (password, tokenId) => await load(password, tokenId)} />
       {data?.length === 0 && <Text size='sm' dim>Find a shielded token by entering its token ID.</Text>}
       {data?.map(token => (
         <SummaryRow
@@ -32,6 +31,7 @@ export function ShieldedTokensOverview ({ hide, scope }: { hide: boolean, scope:
           value={<AssetBalanceLabel balance={hide ? '••••••' : fromBaseUnit(token.balance, token.decimals)} unit='tokens' />}
         />
       ))}
+      <ShieldedTokenLookup isLoading={isLoading} onLoad={async (password, tokenId) => await load(password, tokenId)} />
     </section>
   )
 }

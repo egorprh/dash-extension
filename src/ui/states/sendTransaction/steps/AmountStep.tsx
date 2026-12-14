@@ -29,7 +29,7 @@ export function AmountStep ({ draft, balance, maxAmount, amountError, estimateEr
   const isDash = draft.asset.type === 'dash'
 
   return (
-    <div className='flex flex-col gap-6'>
+    <div className='flex grow flex-col gap-6'>
       <AmountInputSection
         amount={draft.amount}
         onAmountChange={onAmountChange}
@@ -62,7 +62,7 @@ export function AmountStep ({ draft, balance, maxAmount, amountError, estimateEr
         </div>
       )}
 
-      <Button colorScheme='brand' size='xl' className='w-full' disabled={!canContinue} onClick={onNext}>
+      <Button colorScheme='brand' size='xl' className='mt-auto w-full shrink-0' disabled={!canContinue} onClick={onNext}>
         {isEstimating === true ? 'Estimating...' : 'Next'}
       </Button>
     </div>

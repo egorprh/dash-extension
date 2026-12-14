@@ -93,7 +93,7 @@ export function FromToStep ({
   const feeText = feeShown != null ? `${feeShown.isApproximate === true ? '~' : ''}${formatDashAmount(feeShown.amount, feeShown.decimals)} Dash` : 'small'
 
   return (
-    <div className='flex flex-col gap-6'>
+    <div className='flex grow flex-col gap-6'>
       <div className='flex flex-col'>
         <EndpointCard label='From' position='top'>
           <div className='flex gap-3'>
@@ -179,7 +179,7 @@ export function FromToStep ({
 
       {unfinishedOperations}
 
-      <Button colorScheme='brand' size='xl' className='w-full' disabled={!canContinue} onClick={onNext}>
+      <Button colorScheme='brand' size='xl' className='mt-auto w-full shrink-0' disabled={!canContinue} onClick={onNext}>
         Next
       </Button>
     </div>

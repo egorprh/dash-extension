@@ -180,7 +180,7 @@ function ShieldedAddressRow ({
       address={item.address}
       hide={hide}
       loading={item.loading ?? false}
-      metaLabel='Notes'
+      metaLabel='Credit notes'
       metaValue={item.spendableNotes != null ? String(item.spendableNotes) : '—'}
       credits={item.balance}
       fiat={fiat}

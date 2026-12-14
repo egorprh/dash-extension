@@ -37,6 +37,8 @@ export const recipientsCountLabel = (count: number): string => `${count} ${count
 // Error screen message for the sent asset.
 export const transferErrorMessage = (asset: string): string => `An error occurred while sending ${asset}. Please try again.`
 
+export const SHIELDED_TOKEN_SIGNING_KEY_REQUIRED = 'Select an identity with an enabled Authentication / Critical private key. You can add one in Private Keys if this identity has an Authentication / Master key available.'
+
 // Confirm screen caution for transfers leaving Platform for Core.
 export const WITHDRAW_WARNINGS: Partial<Record<TransferMode, string>> = {
   identityWithdraw: WITHDRAW_TO_CORE_WARNING,
