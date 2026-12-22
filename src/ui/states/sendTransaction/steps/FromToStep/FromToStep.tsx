@@ -175,7 +175,7 @@ export function FromToStep ({
       )}
 
       {availabilityMessage != null && <Text size='sm' dim>{availabilityMessage}</Text>}
-      {onRetryAvailability != null && <Button colorScheme='lightBlue' onClick={onRetryAvailability}>Retry estimate</Button>}
+      {onRetryAvailability != null && <Button colorScheme='lightBlue' onClick={onRetryAvailability}>Retry</Button>}
 
       {unfinishedOperations}
 

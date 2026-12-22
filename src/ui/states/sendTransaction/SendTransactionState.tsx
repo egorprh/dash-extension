@@ -70,7 +70,8 @@ function SendWizard ({ entry, capabilities, platformAddresses }: SendWizardProps
 
   const identityId = draft.from.type === 'identity' ? draft.from.identityId : null
   const tokenId = draft.asset.type === 'token' ? draft.asset.tokenId : null
-  const { balance: identityBalance, rate, tokensState } = useSendScreenData(identityId, network)
+  const { balance: identityBalance, rate, tokensState, retryTokens } = useSendScreenData(identityId, network)
+  const tokenLoadFailed = identityId != null && tokenId != null && tokensState.error != null
   const isShieldedSource = draft.from.type === 'shielded'
   const isShieldedToken = isShieldedSource && tokenId != null
   const shieldedTokenScope = isShieldedSource && currentWallet != null ? { network, walletId: currentWallet } : null
@@ -155,9 +156,9 @@ function SendWizard ({ entry, capabilities, platformAddresses }: SendWizardProps
 
   // Leaves an unknown token for Dash once the identity's tokens are known.
   useEffect(() => {
-    const tokensKnown = !isShieldedSource && (tokensState.data != null || tokensState.error != null)
+    const tokensKnown = !isShieldedSource && tokensState.data != null
     if (draft.asset.type === 'token' && tokensKnown && token == null) actions.setAsset({ type: 'dash' })
-  }, [draft.asset, isShieldedSource, tokensState.data, tokensState.error, token, actions])
+  }, [draft.asset, isShieldedSource, tokensState.data, token, actions])
 
   // Hides the header back button while the transfer runs and on the final screens.
   const isFinal = step === 'result' || step === 'error'
@@ -216,7 +217,7 @@ function SendWizard ({ entry, capabilities, platformAddresses }: SendWizardProps
           rate={rate}
           shielded={shielded}
           showAssets={draft.from.type === 'identity' || isShieldedSource}
-          hasTokens={isShieldedSource || tokens.length > 0}
+          hasTokens={isShieldedSource || tokens.length > 0 || tokenLoadFailed}
           fee={fee}
           network={network}
           ownCoreAddress={ownCoreAddress}
@@ -244,8 +245,8 @@ function SendWizard ({ entry, capabilities, platformAddresses }: SendWizardProps
           recipientsLabel={`(${draft.recipients.length}/${maxRecipients(draft.from.type)})`}
           onOpenRecipients={() => setRecipientsOpen(true)}
           advancedSummary={<AdvancedSummary fromType={draft.from.type} balance={balance} recipientsTotal={recipientsCheck.total} fee={fee} rate={rate} error={advancedError} />}
-          availabilityMessage={tokenShield.message}
-          onRetryAvailability={tokenShield.retry != null ? () => tokenShield.retry?.() : undefined}
+          availabilityMessage={tokenLoadFailed ? 'Retry loading the selected token balance or choose Dash under Asset.' : tokenShield.message}
+          onRetryAvailability={tokenLoadFailed ? retryTokens : tokenShield.retry}
           onNext={() => goToStep(draft.isAdvanced ? 'confirm' : 'amount')}
         />
       )}

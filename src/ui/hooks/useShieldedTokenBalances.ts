@@ -3,7 +3,8 @@ import type { RepositoryScope } from '../../types'
 import type { SelectableToken } from '../components/controls'
 import { assertShieldedTokenNetwork, fetchShieldedTokenDetails } from '../utils/fetchShieldedTokenDetails'
 import { useExtensionAPI } from './useExtensionAPI'
-import { useSdk } from './useSdk'
+import { getSdkPromise } from '../../utils/sdkLoader'
+import { promisePool } from '../../utils/promisePool'
 
 export function useShieldedTokenBalances (scope: RepositoryScope | null, onLoaded?: (password: string) => void): {
   data: SelectableToken[] | null
@@ -11,7 +12,6 @@ export function useShieldedTokenBalances (scope: RepositoryScope | null, onLoade
   load: (password: string, explicitId: string) => Promise<string | null>
 } {
   const api = useExtensionAPI()
-  const sdk = useSdk()
   const [data, setData] = useState<{ key: string, tokens: SelectableToken[] } | null>(null)
   const scopeKey = scope != null ? `${scope.network}:${scope.walletId}` : null
   const [isLoading, setIsLoading] = useState(false)
@@ -32,6 +32,7 @@ export function useShieldedTokenBalances (scope: RepositoryScope | null, onLoade
     setIsLoading(true)
     try {
       if (!(await api.checkPassword(password)).success) return 'Invalid password'
+      const sdk = await getSdkPromise()
       if (!isCurrent()) return null
       assertShieldedTokenNetwork(sdk, scope.network)
 
@@ -58,10 +59,12 @@ export function useShieldedTokenBalances (scope: RepositoryScope | null, onLoade
         const { balances } = await api.getShieldedTokenBalances(password, undefined, undefined, undefined, scope)
         if (!isCurrent()) return null
 
-        const tokens = await Promise.all(balances.map(async ({ tokenId, balance }): Promise<SelectableToken> => {
+        const tasks = balances.map(({ tokenId, balance }) => async (): Promise<SelectableToken> => {
+          if (!isCurrent()) throw new Error('Token check cancelled')
           const { decimals, localizations } = await fetchShieldedTokenDetails(sdk, tokenId, scope.network)
           return { identifier: tokenId, balance, decimals, localizations }
-        }))
+        })
+        const tokens = await promisePool(tasks, 4)
         if (!isCurrent()) return null
         assertShieldedTokenNetwork(sdk, scope.network)
 
