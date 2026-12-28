@@ -1,27 +1,58 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { RepositoryScope } from '../../types'
-import type { SelectableToken } from '../components/controls'
-import { assertShieldedTokenNetwork, fetchShieldedTokenDetails } from '../utils/fetchShieldedTokenDetails'
+import type { GetShieldedTokenSyncStateResponse } from '../../types/messages/response/GetShieldedTokenSyncStateResponse'
+import { onShieldedTokensChange } from '../utils/shieldedSync'
+import { useAsyncState } from './useAsyncState'
 import { useExtensionAPI } from './useExtensionAPI'
-import { getSdkPromise } from '../../utils/sdkLoader'
-import { promisePool } from '../../utils/promisePool'
 
-export function useShieldedTokenBalances (scope: RepositoryScope | null, onLoaded?: (password: string) => void): {
-  data: SelectableToken[] | null
+interface TokenBalanceOptions {
+  restoreSaved?: boolean
+  onLoaded?: (password: string) => void
+}
+
+export function useShieldedTokenBalances (scope: RepositoryScope | null, { restoreSaved = false, onLoaded }: TokenBalanceOptions = {}): {
+  data: GetShieldedTokenSyncStateResponse | null
   isLoading: boolean
+  restoreError: boolean
+  reloadSaved: () => void
   load: (password: string, explicitId: string) => Promise<string | null>
 } {
   const api = useExtensionAPI()
-  const [data, setData] = useState<{ key: string, tokens: SelectableToken[] } | null>(null)
+  const [result, execute, setData, reset] = useAsyncState<{ key: string, state: GetShieldedTokenSyncStateResponse }>(
+    null, { initialLoading: restoreSaved && scope != null }
+  )
+  const walletId = scope?.walletId
+  const network = scope?.network
   const scopeKey = scope != null ? `${scope.network}:${scope.walletId}` : null
+  const saved = result.data?.key === scopeKey ? result.data.state : null
+  // A pending or failed local read may follow a confirmed transfer.
+  const data = saved != null && (result.loading || result.error != null)
+    ? { tokenIds: saved.tokenIds, snapshots: [] }
+    : saved
   const [isLoading, setIsLoading] = useState(false)
   const loadRequest = useRef(0)
 
+  const reloadSaved = useCallback((): void => {
+    if (!restoreSaved || walletId == null || network == null || scopeKey == null) return
+    void execute(async () => ({
+      key: scopeKey,
+      state: await api.getShieldedTokenSyncState({ walletId, network })
+    }), { keepData: true })
+  }, [api, execute, restoreSaved, walletId, network, scopeKey])
+
   useEffect(() => {
-    setData(null)
+    reset()
     setIsLoading(false)
-    return () => { loadRequest.current += 1 }
-  }, [scopeKey])
+    const unsubscribe = restoreSaved && walletId != null && network != null
+      ? onShieldedTokensChange({ walletId, network }, reloadSaved)
+      : undefined
+    reloadSaved()
+
+    return () => {
+      loadRequest.current += 1
+      unsubscribe?.()
+    }
+  }, [reset, reloadSaved, restoreSaved, walletId, network])
 
   const load = async (password: string, explicitId: string): Promise<string | null> => {
     if (scope == null || scopeKey == null) return 'Select a wallet to check shielded token balances.'
@@ -32,43 +63,24 @@ export function useShieldedTokenBalances (scope: RepositoryScope | null, onLoade
     setIsLoading(true)
     try {
       if (!(await api.checkPassword(password)).success) return 'Invalid password'
-      const sdk = await getSdkPromise()
       if (!isCurrent()) return null
-      assertShieldedTokenNetwork(sdk, scope.network)
 
-      if (explicitId !== '') {
-        const { hasShieldedPool, decimals, localizations } = await fetchShieldedTokenDetails(sdk, explicitId, scope.network)
-        if (!isCurrent()) return null
-        if (!hasShieldedPool) return 'This token has no shielded pool.'
+      const adding = explicitId !== ''
+      const { balances, snapshots = [] } = await api.getShieldedTokenBalances(password, adding ? [explicitId] : undefined, undefined, adding, scope)
+      if (!isCurrent()) return null
+      if (snapshots.length !== balances.length) return 'Reload the extension to update shielded token balances.'
 
-        const { balances } = await api.getShieldedTokenBalances(password, [explicitId], undefined, true, scope)
-        if (!isCurrent()) return null
-        assertShieldedTokenNetwork(sdk, scope.network)
-        const pool = balances.find(({ tokenId }) => tokenId === explicitId)
-        if (pool == null) return 'No balance could be read for this token. Check the token ID and try again.'
+      if (adding && snapshots.length === 0) return 'Check the token ID and try adding it again.'
 
-        const token = { identifier: explicitId, balance: pool.balance, decimals, localizations }
-        setData(previous => {
-          const tokens = previous?.key === scopeKey ? previous.tokens : []
-          const updated = tokens.some(({ identifier }) => identifier === explicitId)
-            ? tokens.map(item => item.identifier === explicitId ? token : item)
-            : [...tokens, token]
-          return { key: scopeKey, tokens: updated }
-        })
+      if (restoreSaved) {
+        // The dashboard includes any other pools updated during this scan.
+        reloadSaved()
       } else {
-        const { balances } = await api.getShieldedTokenBalances(password, undefined, undefined, undefined, scope)
-        if (!isCurrent()) return null
-
-        const tasks = balances.map(({ tokenId, balance }) => async (): Promise<SelectableToken> => {
-          if (!isCurrent()) throw new Error('Token check cancelled')
-          const { decimals, localizations } = await fetchShieldedTokenDetails(sdk, tokenId, scope.network)
-          return { identifier: tokenId, balance, decimals, localizations }
-        })
-        const tokens = await promisePool(tasks, 4)
-        if (!isCurrent()) return null
-        assertShieldedTokenNetwork(sdk, scope.network)
-
-        setData({ key: scopeKey, tokens })
+        // Send only offers balances checked with the password in this session.
+        const previous = adding ? data?.snapshots ?? [] : []
+        const updated = new Map(previous.map(token => [token.identifier, token]))
+        for (const token of snapshots) updated.set(token.identifier, token)
+        setData({ key: scopeKey, state: { tokenIds: [...updated.keys()], snapshots: [...updated.values()] } })
       }
 
       onLoaded?.(password)
@@ -80,5 +92,5 @@ export function useShieldedTokenBalances (scope: RepositoryScope | null, onLoade
     }
   }
 
-  return { data: data?.key === scopeKey ? data.tokens : null, isLoading, load }
+  return { data, isLoading: isLoading || result.loading, restoreError: result.error != null, reloadSaved, load }
 }

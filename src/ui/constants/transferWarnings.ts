@@ -18,5 +18,5 @@ export const RECEIVE_CORE_LAYER_NOTICE = {
 
 export const RECEIVE_SHIELDED_NOTICE = {
   title: 'Receive shielded funds',
-  text: 'Ask the sender for the token ID so you can find an incoming shielded token in your wallet. This address also accepts shielded Dash credits.'
+  text: 'Add a custom token in the Platform Tokens tab using the ID from the sender. This address also accepts shielded Dash credits.'
 }

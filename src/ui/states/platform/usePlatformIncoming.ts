@@ -1,22 +1,19 @@
 import { useRef, useState } from 'react'
 import type { RepositoryScope } from '../../../types'
-import type { SelectableToken } from '../../components/controls'
+import type { GetShieldedTokenSyncStateResponse } from '../../../types/messages/response/GetShieldedTokenSyncStateResponse'
 import { useShieldedTokenBalances, type UseShieldedAddressesResult } from '../../hooks'
 
 export interface PlatformIncoming {
-  tokens: SelectableToken[] | null
-  checkedAt: Date | null
+  tokens: GetShieldedTokenSyncStateResponse | null
   busy: boolean
   tokenError: boolean
-  lookupEmpty: boolean
+  reloadSaved: () => void
   load: (password: string, tokenId?: string) => Promise<string | null>
 }
 
-// Shared by Overview and Addresses for the lifetime of this wallet's dashboard.
+// Shared by Tokens and Addresses for the lifetime of this wallet's dashboard.
 export function usePlatformIncoming (scope: RepositoryScope | null, shielded: UseShieldedAddressesResult): PlatformIncoming {
-  const tokens = useShieldedTokenBalances(scope)
-  const [checkedAt, setCheckedAt] = useState<Date | null>(null)
-  const [lookupId, setLookupId] = useState<string | null>(null)
+  const tokens = useShieldedTokenBalances(scope, { restoreSaved: true })
   const [tokenError, setTokenError] = useState(false)
   const running = useRef(false)
   const busy = tokens.isLoading || shielded.isSyncing || shielded.isGenerating
@@ -32,9 +29,7 @@ export function usePlatformIncoming (scope: RepositoryScope | null, shielded: Us
       ])
       if (tokenId === '' && tokenIssue !== 'Invalid password') {
         setTokenError(tokenIssue != null)
-        if (tokenIssue == null) setCheckedAt(new Date())
       }
-      if (tokenIssue == null) setLookupId(tokenId === '' ? null : tokenId)
       return addressIssue ?? tokenIssue
     } finally {
       running.current = false
@@ -43,10 +38,9 @@ export function usePlatformIncoming (scope: RepositoryScope | null, shielded: Us
 
   return {
     tokens: tokens.data,
-    checkedAt,
+    reloadSaved: tokens.reloadSaved,
     busy,
     load,
-    tokenError,
-    lookupEmpty: tokens.data?.some(token => token.identifier === lookupId && token.balance === '0') === true
+    tokenError: tokenError || tokens.restoreError
   }
 }

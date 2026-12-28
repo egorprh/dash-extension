@@ -1,12 +1,13 @@
 import React from 'react'
 import { AirplaneIcon, Avatar, Badge, ChevronIcon, Identifier, ShieldSmallIcon, Text, Tooltip } from 'dash-ui-kit/react'
-import { AVATAR_LIMIT, ExplorerCopyChips, IconButton, IdentityAvatars, Username } from '../../components/common'
+import { AVATAR_LIMIT, ExplorerCopyChips, IconButton, IdentityAvatars, TextSkeleton, Username } from '../../components/common'
 import { BigNumberDisplay } from '../../components/data'
 import { fromBaseUnit, getTokenName } from '../../../utils'
 import type { PlatformToken } from './platformTokens'
 
 interface PlatformTokenRowProps {
   row: PlatformToken
+  totalPending: boolean
   names: Map<string, string | null>
   hide: boolean
   expanded: boolean
@@ -24,13 +25,14 @@ function Holder ({ id, name }: { id: string, name?: string | null }): React.JSX.
   )
 }
 
-export function PlatformTokenRow ({ row, names, hide, expanded, explorerUrl, onSend, onToggle }: PlatformTokenRowProps): React.JSX.Element {
+export function PlatformTokenRow ({ row, totalPending, names, hide, expanded, explorerUrl, onSend, onToggle }: PlatformTokenRowProps): React.JSX.Element {
   const { token, total, holders, shielded } = row
   const name = getTokenName(token.localizations)
   const label = name === '' ? 'Token' : name
   const ids = [...holders.keys()]
-  const amount = (value: bigint): React.ReactNode => {
+  const amount = (value: bigint | null): React.ReactNode => {
     if (hide) return '••••••'
+    if (value == null) return '-'
     const full = fromBaseUnit(value, token.decimals)
     return full.length > 14 ? <BigNumberDisplay>{full}</BigNumberDisplay> : full
   }
@@ -70,9 +72,11 @@ export function PlatformTokenRow ({ row, names, hide, expanded, explorerUrl, onS
                   </span>
                 </Tooltip>
               )}
-              {shielded > 0n && shield}
+              {shielded !== undefined && shield}
             </div>
-            <Text size='sm' weight='bold' className={`relative !font-extrabold !leading-[1.2] shrink-0 max-w-[45%] ${amountClass}`}>{amount(total)}</Text>
+            <Text size='sm' weight='bold' className={`relative !font-extrabold !leading-[1.2] shrink-0 max-w-[45%] ${amountClass}`}>
+              {totalPending ? <TextSkeleton className='w-12' /> : amount(total)}
+            </Text>
             <ChevronIcon size={12} color='currentColor' className={`shrink-0 text-dash-primary-dark-blue/48 transition-transform ${expanded ? 'rotate-180' : ''}`} />
           </button>
           <div className='relative flex items-center gap-1'>
@@ -96,9 +100,14 @@ export function PlatformTokenRow ({ row, names, hide, expanded, explorerUrl, onS
               </div>
             </div>
           ))}
-          {shielded > 0n && (
+          {shielded !== undefined && (
             <div className='flex items-center justify-between gap-2'>
-              {shield}
+              <div className='flex flex-col items-start gap-1'>
+                {shield}
+                <Text size='xs' dim>
+                  {row.checkedAt == null ? 'Refresh to check this balance.' : `Checked ${new Date(row.checkedAt).toLocaleString()}`}
+                </Text>
+              </div>
               <Text size='xs' weight='medium' className={`mr-8 !text-xs !text-dash-brand ${amountClass}`}>{amount(shielded)}</Text>
             </div>
           )}

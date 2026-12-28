@@ -5,7 +5,7 @@ import { Wallet } from '../../../../types/Wallet'
 import { ShieldedTokenPool, ShieldedTokenSigner } from '../../../../types/ShieldedTokens'
 import { IdentitiesRepository } from '../../../repository/IdentitiesRepository'
 import { KeypairRepository } from '../../../repository/KeypairRepository'
-import { deriveIdentityPrivateKey, deriveKeystorePrivateKey } from '../../../../utils'
+import { deriveIdentityPrivateKey, deriveKeystorePrivateKey, validateShieldedTokenAccount } from '../../../../utils'
 
 export const assertTokenNetwork = (sdk: DashPlatformSDK, network: NetworkType): void => {
   if (sdk.getNetwork() !== network) {
@@ -89,7 +89,7 @@ export const resolveTokenSigner = async (
  */
 export const validateTokenSigningPayload = (
   sdk: DashPlatformSDK,
-  payload: { tokenId: string, identity: string, keyId: number, password: string, amount: string, userFeeIncrease?: number }
+  payload: { tokenId: string, identity: string, keyId: number, password: string, amount: string, account?: number, userFeeIncrease?: number }
 ): string | null => {
   if (!sdk.utils.validateIdentifier(payload.tokenId)) {
     return 'Could not decode token identifier'
@@ -115,5 +115,5 @@ export const validateTokenSigningPayload = (
     return 'userFeeIncrease must be a non-negative integer'
   }
 
-  return null
+  return validateShieldedTokenAccount(payload.account)
 }

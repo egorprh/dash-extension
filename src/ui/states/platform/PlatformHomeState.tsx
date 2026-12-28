@@ -20,6 +20,7 @@ import { BalanceBlock } from './BalanceBlock'
 import { IdentitiesTab } from './IdentitiesTab'
 import { usePlatformIncoming } from './usePlatformIncoming'
 import { OverviewTab } from './OverviewTab'
+import { TokensTab } from './TokensTab'
 import { usePlatformOverview } from './usePlatformOverview'
 
 // Keep forms and in-memory shielded balances scoped to one wallet and network.
@@ -45,6 +46,9 @@ function PlatformDashboard ({ hideBalance, toggleHide }: UseHideBalanceResult): 
   const scope = hasAddressLayer && currentWallet != null ? { network, walletId: currentWallet } : null
   const incoming = usePlatformIncoming(scope, shielded)
   const overview = usePlatformOverview(identities, network, incoming.tokens)
+  const waitingForIdentities = currentWallet != null && !identitiesLoaded
+  const tokensLoading = waitingForIdentities || overview.tokensLoading || incoming.busy
+  const totalsPending = waitingForIdentities || overview.tokensPending || (incoming.tokens == null && incoming.busy)
   const shieldedCredits = shielded.balance != null
     ? toCreditsBigInt(shielded.balance) ?? 0n
     : null
@@ -64,6 +68,7 @@ function PlatformDashboard ({ hideBalance, toggleHide }: UseHideBalanceResult): 
     platformData.reload()
     void platform.reload()
     void shielded.refresh()
+    incoming.reloadSaved()
     reloadRate()
     overview.reload()
   }
@@ -87,6 +92,7 @@ function PlatformDashboard ({ hideBalance, toggleHide }: UseHideBalanceResult): 
       />
       <ActionRow scope='platform' />
       <Tabs
+        size={hasAddressLayer ? 'lg' : 'xl'}
         value={activeTab}
         onValueChange={setActiveTab}
         items={[
@@ -101,8 +107,23 @@ function PlatformDashboard ({ hideBalance, toggleHide }: UseHideBalanceResult): 
                 overview={overview}
                 rate={rate}
                 incoming={scope != null ? incoming : null}
+                tokensLoading={tokensLoading}
+                totalsPending={totalsPending}
+              />
+            )
+          },
+          {
+            value: 'tokens',
+            label: 'Tokens',
+            content: (
+              <TokensTab
+                hide={hideBalance}
                 onToggleHide={toggleHide}
-                identitiesLoading={currentWallet != null && !identitiesLoaded}
+                overview={overview}
+                identities={platformData.identities}
+                loading={tokensLoading}
+                totalsPending={totalsPending}
+                incoming={scope != null ? incoming : null}
                 shieldedError={shielded.error}
               />
             )

@@ -1,6 +1,8 @@
 import { validateRepositoryScopePayload } from '../../../../utils/validateRepositoryScopePayload'
-import { assertTokenNetwork, resolveTokenPool } from './shieldedTokenSigning'
-import { EventData } from '../../../../types/EventData'
+import { fetchShieldedTokenDetails, validateShieldedTokenAccount } from '../../../../utils'
+import { promisePool } from '../../../../utils/promisePool'
+import { assertTokenNetwork } from './shieldedTokenSigning'
+import type { EventData } from '../../../../types'
 import { APIHandler } from '../../APIHandler'
 import { WalletRepository } from '../../../repository/WalletRepository'
 import { ShieldedTokensRepository } from '../../../repository/ShieldedTokensRepository'
@@ -12,17 +14,9 @@ import {
 import {
   GetShieldedTokenBalancesResponse
 } from '../../../../types/messages/response/GetShieldedTokenBalancesResponse'
-import { ShieldedTokenBalance } from '../../../../types/ShieldedTokens'
+import { ShieldedTokenBalance, ShieldedTokenSnapshot } from '../../../../types/ShieldedTokens'
 
-// What this wallet holds across token pools - the list a screen needs before it
-// can offer a token to send.
-//
-// Nothing on the network lists the pools a wallet has notes in, so without
-// `tokenIds` this answers for the tokens the wallet has used itself. A caller
-// that knows of others - from an explorer, or because the user pasted one -
-// names them and gets those too, and with `remember` keeps them in the list.
-//
-// One pool is one read of its whole note set, so a long list is a slow call.
+// Checks one pool per saved token or a caller-provided list of IDs.
 export class GetShieldedTokenBalancesHandler implements APIHandler {
   walletRepository: WalletRepository
   shieldedTokensRepository: ShieldedTokensRepository
@@ -53,7 +47,7 @@ export class GetShieldedTokenBalancesHandler implements APIHandler {
     }
 
     if (payload.walletId != null && (payload.walletId !== wallet.walletId || payload.network !== wallet.network)) {
-      throw new Error('Search again in the selected wallet. The wallet or network changed.')
+      throw new Error('Try again in the selected wallet. The wallet or network changed.')
     }
 
     assertTokenNetwork(this.sdk, wallet.network)
@@ -70,23 +64,29 @@ export class GetShieldedTokenBalancesHandler implements APIHandler {
     const seed = shielded.deriveSeed(wallet, payload.password)
     const balances: ShieldedTokenBalance[] = []
 
-    for (const tokenId of tokenIds) {
-      // A token is kept only if it exists: an identifier mistyped into a valid
-      // one would otherwise stay in the list for good.
-      if (payload.remember === true) {
-        await resolveTokenPool(shielded.sdk, tokenId)
-      }
+    const shouldSaveBalances = payload.remember === true || payload.tokenIds == null
+    const snapshots: ShieldedTokenSnapshot[] = []
+    const metadata = shouldSaveBalances
+      ? await promisePool(tokenIds.map(id => async () => await fetchShieldedTokenDetails(shielded.sdk, id, wallet.network)), 4)
+      : []
+    if (metadata.some(token => !token.hasShieldedPool)) {
+      throw new Error('This token has no shielded pool.')
+    }
 
+    for (const [index, tokenId] of tokenIds.entries()) {
+      const updatedAt = tokens.nextUpdateTime()
       const { balance, spendableNotes } = await shielded.tokenPoolBalance(seed, wallet.network, account, tokenId)
-
       balances.push({ tokenId, balance: balance.toString(), spendableNotes })
 
-      if (payload.remember === true) {
-        await tokens.remember(tokenId)
+      if (shouldSaveBalances) {
+        const { decimals, localizations } = metadata[index]
+        snapshots.push({ identifier: tokenId, balance: balance.toString(), decimals, localizations, updatedAt })
       }
     }
 
-    return { balances }
+    if (!shouldSaveBalances) return { balances }
+
+    return { balances, snapshots: await tokens.saveBalances(account, snapshots) }
   }
 
   validatePayload (payload: GetShieldedTokenBalancesPayload): string | null {
@@ -107,10 +107,7 @@ export class GetShieldedTokenBalancesHandler implements APIHandler {
     if (payload.remember === true && (payload.tokenIds == null || payload.tokenIds.length === 0)) {
       return 'remember needs the tokenIds to keep'
     }
-    if (payload.account != null && (!Number.isInteger(payload.account) || payload.account < 0)) {
-      return 'Account must be a non-negative integer'
-    }
 
-    return validateRepositoryScopePayload(payload)
+    return validateShieldedTokenAccount(payload.account) ?? validateRepositoryScopePayload(payload)
   }
 }

@@ -6,7 +6,6 @@ import { BigNumberDisplay } from '../../components/data'
 import type { UseWalletPlatformDataResult } from '../../hooks'
 import type { Identity } from '../../../types'
 import { OVERVIEW_PREVIEW_LIMIT, type UsePlatformOverviewResult } from './usePlatformOverview'
-import { TokensOverview } from './TokensOverview'
 import type { PlatformIncoming } from './usePlatformIncoming'
 
 // Shown instead of a number whenever the value is unknown, never a made-up one.
@@ -19,15 +18,13 @@ interface OverviewTabProps {
   overview: UsePlatformOverviewResult
   rate: number | null
   incoming: PlatformIncoming | null
-  onToggleHide: () => void
-  identitiesLoading: boolean
-  shieldedError: string | null
+  tokensLoading: boolean
+  totalsPending: boolean
 }
 
-export function OverviewTab ({ hide, identities, platformData, overview, rate, incoming, onToggleHide, identitiesLoading, shieldedError }: OverviewTabProps): React.JSX.Element {
+export function OverviewTab ({ hide, identities, platformData, overview, rate, incoming, tokensLoading, totalsPending }: OverviewTabProps): React.JSX.Element {
   const { operations, tokens, tokensIncomplete } = overview
-  const tokenCountLoading = identitiesLoading || overview.tokensLoading || incoming?.busy === true
-  const tokenCount = tokensIncomplete || incoming?.tokenError === true || (tokens.length === 0 && incoming != null && incoming.checkedAt == null) ? null : tokens.length
+  const tokenCount = tokensIncomplete || incoming?.tokenError === true ? null : tokens.length
 
   // A reload keeps the previous figures; only the first load has none to show.
   const platformKnown = !platformData.loading || platformData.identities.length > 0
@@ -57,15 +54,6 @@ export function OverviewTab ({ hide, identities, platformData, overview, rate, i
           <SeeAllTransactionsButton scope='platform' />
         )}
       />
-      <TokensOverview
-        hide={hide}
-        onToggleHide={onToggleHide}
-        overview={overview}
-        identities={platformData.identities}
-        loading={tokenCountLoading}
-        incoming={incoming}
-        shieldedError={shieldedError}
-      />
       <Text size='lg' weight='medium' className='!text-dash-primary-dark-blue/48 !tracking-[-0.03em]'>
         Platform Statistics
       </Text>
@@ -78,9 +66,9 @@ export function OverviewTab ({ hide, identities, platformData, overview, rate, i
         <StatCard
           icon={<CreditsIcon size={12} className='!text-dash-brand' />}
           label='Tokens'
-          value={tokenCountLoading && tokens.length === 0
+          value={totalsPending
             ? <StatValueSkeleton />
-            : <StatValue value={tokenCount ?? PLACEHOLDER} unit='Tokens' loading={tokenCountLoading} />}
+            : <StatValue value={tokenCount ?? PLACEHOLDER} unit='Tokens' loading={tokensLoading} />}
         />
       </div>
       <div className='flex gap-3 w-full'>

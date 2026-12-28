@@ -71,6 +71,8 @@ import { UnshieldTokenPayload } from './messages/payloads/UnshieldTokenPayload'
 import { SendShieldedTokenTransferPayload } from './messages/payloads/SendShieldedTokenTransferPayload'
 import { GetShieldedTokenBalanceResponse } from './messages/response/GetShieldedTokenBalanceResponse'
 import { GetShieldedTokenBalancesPayload } from './messages/payloads/GetShieldedTokenBalancesPayload'
+import { GetShieldedTokenSyncStatePayload } from './messages/payloads/GetShieldedTokenSyncStatePayload'
+import { GetShieldedTokenSyncStateResponse } from './messages/response/GetShieldedTokenSyncStateResponse'
 import { GetShieldedTokenBalancesResponse } from './messages/response/GetShieldedTokenBalancesResponse'
 import { EstimateShieldedTokenTransferPayload } from './messages/payloads/EstimateShieldedTokenTransferPayload'
 import { EstimateShieldedTokenTransferResponse } from './messages/response/EstimateShieldedTokenTransferResponse'
@@ -890,11 +892,13 @@ export class PrivateAPIClient {
     return await this._rpcCall(MessagingMethods.GET_SHIELDED_TOKEN_BALANCE, payload)
   }
 
-  // Everything this wallet holds across token pools. Without `tokenIds` it
-  // answers for the tokens the wallet has used itself; one pool is one read of
-  // its whole note set, so a long list is a slow call. `remember` keeps the
-  // named tokens in that list, for a token the user looked up by hand.
-  // A caller can supply its wallet and network to reject a stale lookup.
+  async getShieldedTokenSyncState (scope: RepositoryScope, account?: number): Promise<GetShieldedTokenSyncStateResponse> {
+    const payload: GetShieldedTokenSyncStatePayload = { ...scope, account }
+
+    return await this._rpcCall(MessagingMethods.GET_SHIELDED_TOKEN_SYNC_STATE, payload)
+  }
+
+  // Refresh saved pools by default, or add custom tokens with remember.
   async getShieldedTokenBalances (password: string, tokenIds?: string[], account?: number, remember?: boolean, scope?: RepositoryScope): Promise<GetShieldedTokenBalancesResponse> {
     const payload: GetShieldedTokenBalancesPayload = { ...scope, password, tokenIds, account, remember }
 

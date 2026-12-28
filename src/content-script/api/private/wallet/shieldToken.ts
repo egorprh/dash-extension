@@ -94,7 +94,7 @@ export class ShieldTokenHandler implements APIHandler {
     // Remembered only once it landed, so a failed attempt does not put a token
     // the wallet never touched into its list.
     try {
-      await tokens.remember(payload.tokenId)
+      await tokens.recordConfirmedTransfer(payload.tokenId, account)
     } catch (e) {
       // The confirmed transfer must not look failed because local metadata did.
       console.error(`[shielded] Token operation ${stateTransition.hash(false)} confirmed, but token history could not be saved`, e)
@@ -116,9 +116,6 @@ export class ShieldTokenHandler implements APIHandler {
     }
     if (payload.toShieldedAddress != null && typeof payload.toShieldedAddress !== 'string') {
       return 'toShieldedAddress must be a string'
-    }
-    if (payload.account != null && (!Number.isInteger(payload.account) || payload.account < 0)) {
-      return 'Account must be a non-negative integer'
     }
 
     return this.shielded.validateMemo(payload.memo)

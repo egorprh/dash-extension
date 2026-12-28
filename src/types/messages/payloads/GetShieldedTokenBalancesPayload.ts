@@ -1,16 +1,12 @@
 import type { ScopedPayload } from '../../../utils/validateRepositoryScopePayload'
 
-// An optional scope rejects a lookup after the selected wallet or network changes.
+// An optional scope rejects a check after the selected wallet or network changes.
 export interface GetShieldedTokenBalancesPayload extends ScopedPayload {
-  // Notes are trial-decrypted with the wallet's viewing key, so reading any
-  // shielded balance needs the password.
+  // Checking the network for new notes requires the wallet's viewing key.
   password: string
-  // Tokens to read. Omitted means the ones this wallet has used, which is what
-  // it can offer without being told where to look.
+  // Omit to refresh the wallet's saved tokens.
   tokenIds?: string[]
-  // Keep the named tokens in the wallet's list, so they come back without
-  // `tokenIds` next time, even at a zero balance. For a token the user looked
-  // up by hand.
+  // Add these custom tokens to the wallet, even at a zero balance.
   remember?: boolean
   account?: number
 }

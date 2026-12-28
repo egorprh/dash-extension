@@ -1,3 +1,4 @@
+import { validateShieldedTokenAccount } from '../../../../utils'
 import { assertTokenNetwork } from './shieldedTokenSigning'
 import { EventData } from '../../../../types/EventData'
 import { APIHandler } from '../../APIHandler'
@@ -55,10 +56,7 @@ export class GetShieldedTokenBalanceHandler implements APIHandler {
     if (typeof payload.password !== 'string' || payload.password.length === 0) {
       return 'Password must be provided'
     }
-    if (payload.account != null && (!Number.isInteger(payload.account) || payload.account < 0)) {
-      return 'Account must be a non-negative integer'
-    }
 
-    return null
+    return validateShieldedTokenAccount(payload.account)
   }
 }

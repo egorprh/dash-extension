@@ -4,7 +4,7 @@ import { createIdentitySource } from '../transactions/sources/identitySource'
 import { mergeSources } from '../transactions/sources/mergeSources'
 import { transactionsSourceKey, type TransactionsSource } from '../transactions/types'
 import type { Identity, NetworkType } from '../../../types'
-import type { SelectableToken } from '../../components/controls'
+import type { GetShieldedTokenSyncStateResponse } from '../../../types/messages/response/GetShieldedTokenSyncStateResponse'
 import { collectPlatformTokens, type IdentityTokens, type PlatformToken } from './platformTokens'
 import { promisePool } from '../../../utils/promisePool'
 
@@ -14,12 +14,13 @@ export interface UsePlatformOverviewResult {
   operations: InfiniteTransactionsState
   tokens: PlatformToken[]
   tokensLoading: boolean
+  tokensPending: boolean
   tokensIncomplete: boolean
   reloadTokens: () => void
   reload: () => void
 }
 
-export function usePlatformOverview (identities: Identity[], network: NetworkType, shielded: SelectableToken[] | null): UsePlatformOverviewResult {
+export function usePlatformOverview (identities: Identity[], network: NetworkType, shielded: GetShieldedTokenSyncStateResponse | null): UsePlatformOverviewResult {
   const platformExplorerClient = usePlatformExplorerClient()
   const [state, execute, , reset] = useAsyncState<IdentityTokens[]>(null, { initialLoading: identities.length > 0 })
   const [reloadCount, setReloadCount] = useState(0)
@@ -62,7 +63,7 @@ export function usePlatformOverview (identities: Identity[], network: NetworkTyp
   }, [platformExplorerClient, identifiers, network, execute, reset])
 
   useEffect(() => { loadTokens() }, [loadTokens])
-  const { rows, incomplete } = useMemo(() => collectPlatformTokens(state.data ?? [], shielded ?? []), [state.data, shielded])
+  const { rows, incomplete } = useMemo(() => collectPlatformTokens(state.data ?? [], shielded?.snapshots ?? [], shielded?.tokenIds), [state.data, shielded])
   const reloadTokens = useCallback((): void => loadTokens(true), [loadTokens])
 
   const reload = useCallback((): void => {
@@ -70,5 +71,6 @@ export function usePlatformOverview (identities: Identity[], network: NetworkTyp
     reloadTokens()
   }, [reloadTokens])
 
-  return { operations, tokens: rows, tokensLoading: state.loading, tokensIncomplete: incomplete || state.error != null, reloadTokens, reload }
+  const tokensPending = identifiers !== '' && state.data == null && state.error == null
+  return { operations, tokens: rows, tokensLoading: state.loading, tokensPending, tokensIncomplete: incomplete || state.error != null, reloadTokens, reload }
 }

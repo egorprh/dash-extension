@@ -26,7 +26,7 @@ export function ShieldedTokenLookup ({ isLoading, onLoad, onClose }: ShieldedTok
         onClick={() => setIsOpen(true)}
       >
         <Text size='sm' weight='medium' className='!text-dash-brand'>
-          Find Shielded Tokens
+          Manage shielded tokens
         </Text>
       </Button>
     )
@@ -35,7 +35,7 @@ export function ShieldedTokenLookup ({ isLoading, onLoad, onClose }: ShieldedTok
   return (
     <div className='flex flex-col gap-2'>
       <Text size='sm' dim>
-        {byIdOnly ? 'Enter the token ID you received from the sender.' : 'Enter the token ID from the sender to find incoming tokens. Leave it blank to check known tokens.'}
+        {byIdOnly ? 'Enter the token ID and your password to save this shielded token in your wallet.' : 'Enter a token ID to add a custom shielded token. Leave it blank to check saved balances.'}
       </Text>
       <Input
         size='md'
@@ -51,11 +51,11 @@ export function ShieldedTokenLookup ({ isLoading, onLoad, onClose }: ShieldedTok
         compact
         buttonClassName={byIdOnly ? '!min-h-14' : undefined}
         autoFocus={!byIdOnly}
-        submitLabel={byIdOnly ? 'Find token' : 'Check balances'}
+        submitLabel={byIdOnly || tokenId.trim() !== '' ? 'Add token' : 'Check balances'}
         isPending={isLoading}
         onCancel={close}
         onSubmit={async password => {
-          if (byIdOnly && tokenId.trim() === '') return 'Enter the token ID from the sender.'
+          if (byIdOnly && tokenId.trim() === '') return 'Enter the token ID to add this token.'
           const error = await onLoad(password, tokenId.trim())
           if (error == null) {
             setTokenId('')

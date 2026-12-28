@@ -1,20 +1,15 @@
+import { IdentifierWASM } from 'pshenmic-dpp'
 import { StorageAdapter } from '../storage/storageAdapter'
-import { RepositoryScope } from '../../types/RepositoryScope'
+import type { NetworkType, RepositoryScope } from '../../types'
+import type { ShieldedTokenBalancesStore, ShieldedTokenEntry, ShieldedTokenSnapshot } from '../../types/ShieldedTokens'
+import { getShieldedTokenStorageKeys } from '../../utils'
 
-/**
- * Which token pools this wallet has used.
- *
- * A shielded balance is read per token, and nothing on the network lists the
- * pools a wallet holds notes in: notes live in the pool of one token, and
- * finding them means asking that pool. So the wallet remembers the tokens it
- * shielded, transferred or unshielded, and that is the list it can offer
- * without being told what to look for.
- *
- * It is a record of what this wallet did, not a statement of what it holds:
- * tokens somebody else sent into its pool are not in here until the caller
- * names them, and a token whose balance has gone to zero stays.
- */
+// Match the base58 IDs returned by Explorer.
+const tokenIdBase58 = (id: string): string => new IdentifierWASM(id).base58()
+
+// Stores known token pools per wallet and their last balances per account.
 export class ShieldedTokensRepository {
+  private static lastUpdate = 0
   storageAdapter: StorageAdapter
   scope?: RepositoryScope
 
@@ -27,38 +22,100 @@ export class ShieldedTokensRepository {
     return new ShieldedTokensRepository(this.storageAdapter, scope)
   }
 
-  private async getStorageKey (): Promise<string> {
-    if (this.scope != null) {
-      return `shieldedTokens_${this.scope.network}_${this.scope.walletId}`
-    }
+  private async getScope (): Promise<RepositoryScope> {
+    if (this.scope != null) return this.scope
 
-    const network = await this.storageAdapter.get('network') as string
+    const network = await this.storageAdapter.get('network') as NetworkType
     const walletId = await this.storageAdapter.get('currentWalletId') as string | null
 
     if (walletId == null) {
-      throw new Error('Wallet is not chosen')
+      throw new Error('No wallet is chosen')
     }
 
-    return `shieldedTokens_${network}_${walletId}`
+    return { network, walletId }
+  }
+
+  // Wallet removal covers both networks under the same lock as token writes.
+  async withWalletLock<T> (walletId: string, callback: () => Promise<T>): Promise<T> {
+    return await navigator.locks.request(`shieldedTokens_${walletId}`, callback)
   }
 
   async getAll (): Promise<string[]> {
-    const storageKey = await this.getStorageKey()
+    const { ids } = getShieldedTokenStorageKeys(await this.getScope())
 
-    return (await this.storageAdapter.get(storageKey) ?? []) as string[]
+    return await this.readIds(ids)
   }
 
-  // Called after an action on a token pool lands. Writing the same token twice
-  // changes nothing, so callers need not check first.
-  async remember (tokenId: string): Promise<void> {
-    const storageKey = await this.getStorageKey()
-    // Only private extension handlers write this list; all writers therefore
-    // share the extension origin's lock manager, unlike page-side queues.
-    await navigator.locks.request(storageKey, async () => {
-      const tokenIds = (await this.storageAdapter.get(storageKey) ?? []) as string[]
-      if (!tokenIds.includes(tokenId)) {
-        await this.storageAdapter.set(storageKey, [...tokenIds, tokenId])
+  private async readIds (key: string): Promise<string[]> {
+    const ids = (await this.storageAdapter.get(key) ?? []) as string[]
+    return [...new Set(ids.map(tokenIdBase58))]
+  }
+
+  private async readAccounts (key: string): Promise<ShieldedTokenBalancesStore> {
+    return (await this.storageAdapter.get(key) ?? {}) as ShieldedTokenBalancesStore
+  }
+
+  async clear (): Promise<void> {
+    const keys = getShieldedTokenStorageKeys(await this.getScope())
+    await this.storageAdapter.remove(keys.balances)
+    await this.storageAdapter.remove(keys.ids)
+  }
+
+  async getSyncState (account: number): Promise<{ tokenIds: string[], snapshots: ShieldedTokenSnapshot[] }> {
+    const keys = getShieldedTokenStorageKeys(await this.getScope())
+    const tokenIds = await this.readIds(keys.ids)
+    const saved = new Set(tokenIds)
+    const accounts = await this.readAccounts(keys.balances)
+    const entries = accounts[account] ?? []
+    const snapshots = entries.filter((token): token is ShieldedTokenSnapshot => saved.has(token.identifier) && 'balance' in token)
+
+    return { tokenIds, snapshots }
+  }
+
+  // Order scans and transfers started in the same millisecond across scoped repositories.
+  nextUpdateTime (): number {
+    ShieldedTokensRepository.lastUpdate = Math.max(Date.now(), ShieldedTokensRepository.lastUpdate + 1)
+    return ShieldedTokensRepository.lastUpdate
+  }
+
+  // A confirmed transfer makes the previous amount unreliable until the next check.
+  async recordConfirmedTransfer (tokenId: string, account = 0): Promise<void> {
+    await this.update(account, [{ identifier: tokenIdBase58(tokenId), updatedAt: this.nextUpdateTime() }])
+  }
+
+  async saveBalances (account: number, snapshots: ShieldedTokenSnapshot[]): Promise<ShieldedTokenSnapshot[]> {
+    const normalized = snapshots.map(token => ({ ...token, identifier: tokenIdBase58(token.identifier) }))
+    await this.update(account, normalized)
+    return normalized
+  }
+
+  private async update (account: number, entries: ShieldedTokenEntry[]): Promise<void> {
+    const scope = await this.getScope()
+    const keys = getShieldedTokenStorageKeys(scope)
+
+    await this.withWalletLock(scope.walletId, async () => {
+      // The wallet may have been removed while the pool was being checked.
+      if (await this.storageAdapter.get(`wallet_${scope.network}_${scope.walletId}`) == null) {
+        throw new Error('This wallet has been removed.')
       }
+
+      const tokenIds = await this.readIds(keys.ids)
+      const saved = new Set(tokenIds)
+      const accounts = await this.readAccounts(keys.balances)
+      const previous = accounts[account] ?? []
+      const balances = new Map(previous.map(token => [token.identifier, token]))
+
+      for (const token of entries) {
+        const current = balances.get(token.identifier)
+        if ('balance' in token && current != null && current.updatedAt >= token.updatedAt) {
+          throw new Error('Refresh again. A shielded token changed during the check.')
+        }
+        saved.add(token.identifier)
+        balances.set(token.identifier, token)
+      }
+
+      await this.storageAdapter.set(keys.balances, { ...accounts, [account]: [...balances.values()] })
+      if (saved.size !== tokenIds.length) await this.storageAdapter.set(keys.ids, [...saved])
     })
   }
 }

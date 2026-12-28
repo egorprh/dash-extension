@@ -348,7 +348,7 @@ function SendWizard ({ entry, capabilities, platformAddresses }: SendWizardProps
         {isShieldedSource && assetMenuOpen && (
           <>
             <ShieldedTokenLookup isLoading={shieldedTokens.isLoading} onLoad={async (password, id) => await shieldedTokens.load(password, id)} />
-            {shieldedTokens.hasLoaded && tokens.length === 0 && <Text size='sm' dim>Find a shielded token by entering its token ID.</Text>}
+            {shieldedTokens.hasLoaded && tokens.length === 0 && <Text size='sm' dim>Add a custom shielded token using its token ID.</Text>}
           </>
         )}
       </AssetSelectionMenu>

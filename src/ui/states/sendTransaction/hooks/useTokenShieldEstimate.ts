@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useSdk } from '../../../hooks'
-import { fetchShieldedTokenDetails } from '../../../utils/fetchShieldedTokenDetails'
+import { fetchShieldedTokenDetails } from '../../../../utils'
 import type { NetworkType } from '../../../../types'
 import type { TransferApi } from '../transferApi'
 

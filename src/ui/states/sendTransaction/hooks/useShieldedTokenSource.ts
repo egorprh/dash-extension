@@ -29,10 +29,13 @@ export function useShieldedTokenSource (api: TransferApi, scope: RepositoryScope
   const [feeState, setFee] = useState<EstimateState | null>(null)
   const [revision, setRevision] = useState(0)
   const passwordRef = useRef<string | null>(null)
-  const { data, isLoading, load } = useShieldedTokenBalances(scope, password => {
-    passwordRef.current = password
-    setRevision(value => value + 1)
+  const { data: saved, isLoading, load } = useShieldedTokenBalances(scope, {
+    onLoaded: password => {
+      passwordRef.current = password
+      setRevision(value => value + 1)
+    }
   })
+  const data = saved?.snapshots
   const scopeKey = scope != null ? `${scope.network}:${scope.walletId}` : null
   const password = scope != null ? passwordRef.current : null
   const token = data?.find(item => item.identifier === tokenId)

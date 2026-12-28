@@ -1,12 +1,11 @@
 import type { DashPlatformSDK } from 'dash-platform-sdk'
-import type { NetworkType } from '../../types'
-import type { SelectableToken } from '../components/controls'
+import type { NetworkType, TokenData } from '../types'
 
-export function assertShieldedTokenNetwork (sdk: DashPlatformSDK, network: NetworkType): void {
+function assertShieldedTokenNetwork (sdk: DashPlatformSDK, network: NetworkType): void {
   if (sdk.getNetwork() !== network) throw new Error('Try again after the network switch finishes.')
 }
 
-export async function fetchShieldedTokenDetails (sdk: DashPlatformSDK, tokenId: string, network: NetworkType): Promise<{ hasShieldedPool: boolean } & Pick<SelectableToken, 'decimals' | 'localizations'>> {
+export async function fetchShieldedTokenDetails (sdk: DashPlatformSDK, tokenId: string, network: NetworkType): Promise<{ hasShieldedPool: boolean } & Pick<TokenData, 'decimals' | 'localizations'>> {
   assertShieldedTokenNetwork(sdk, network)
   const { dataContractId, tokenContractPosition } = await sdk.tokens.getTokenContractInfo(tokenId)
   assertShieldedTokenNetwork(sdk, network)

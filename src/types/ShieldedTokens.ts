@@ -1,4 +1,5 @@
 import type { IdentityPublicKeyWASM, PrivateKeyWASM } from 'pshenmic-dpp'
+import type { TokenData } from './PlatformExplorer'
 
 // The shielded pool of one token. The credit pool is one per network; a token pool
 // belongs to one token of one data contract, so every token action names it.
@@ -24,4 +25,16 @@ export interface ShieldedTokenBalance {
   tokenId: string
   balance: string
   spendableNotes: number
+}
+
+// The last verified amount and the metadata needed to display it offline.
+export interface ShieldedTokenSnapshot extends Pick<TokenData, 'identifier' | 'decimals' | 'localizations' | 'balance'> {
+  updatedAt: number
+}
+
+// After a transfer only the ID and invalidation time remain.
+export type ShieldedTokenEntry = ShieldedTokenSnapshot | Pick<ShieldedTokenSnapshot, 'identifier' | 'updatedAt'>
+
+export interface ShieldedTokenBalancesStore {
+  [account: string]: ShieldedTokenEntry[]
 }

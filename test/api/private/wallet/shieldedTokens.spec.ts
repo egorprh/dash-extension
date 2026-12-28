@@ -83,7 +83,7 @@ describe('shielded token pools', () => {
     identitiesRepository = { getByIdentifier: jest.fn(async () => ({ identifier: IDENTITY, index: 0 })) }
     identitiesRepository.forScope = jest.fn(() => identitiesRepository)
     keypairRepository = {}
-    shieldedTokensRepository = { remember: jest.fn(), getAll: jest.fn(async () => []) }
+    shieldedTokensRepository = { recordConfirmedTransfer: jest.fn(), getAll: jest.fn(async () => []) }
 
     shieldedTokensRepository.forScope = jest.fn(() => shieldedTokensRepository)
 
@@ -153,6 +153,7 @@ describe('shielded token pools', () => {
       const handler = new GetShieldedTokenBalanceHandler(walletRepository, sdk, shielded)
 
       expect(handler.validatePayload({ tokenId: TOKEN_ID, password: '' })).toMatch(/Password/)
+      expect(handler.validatePayload({ tokenId: TOKEN_ID, password: 'test', account: Number.MAX_SAFE_INTEGER + 1 })).toMatch(/Account/)
       expect(handler.validatePayload({ tokenId: TOKEN_ID, password: 'test' })).toBeNull()
     })
   })
@@ -278,10 +279,17 @@ describe('shielded token pools', () => {
         .handle(event('TOKEN', { ...signedPayload, toShieldedAddress: TO_ADDRESS }))
     }
 
+    it.each(Object.values(handlers))('rejects unsafe account numbers before signing with %p', Handler => {
+      const handler = new Handler(walletRepository, shieldedTokensRepository, identitiesRepository, keypairRepository, sdk, shielded)
+      const payload = { ...signedPayload, toShieldedAddress: TO_ADDRESS, account: Number.MAX_SAFE_INTEGER + 1 }
+      expect(handler.validatePayload(payload)).toMatch(/Account/)
+    })
+
     it.each(['shield', 'transfer', 'unshield'] as const)('remembers %s in the original wallet after selection changes', async kind => {
       const storage = new MemoryStorageAdapter()
       await storage.set('network', 'testnet')
       await storage.set('currentWalletId', 'wallet1')
+      await storage.set('wallet_testnet_wallet1', { walletId: 'wallet1' })
       await storage.set('shieldedTokens_testnet_wallet1', [])
       await storage.set('shieldedTokens_testnet_wallet2', [])
       shieldedTokensRepository = new ShieldedTokensRepository(storage)
@@ -318,7 +326,7 @@ describe('shielded token pools', () => {
 
     it.each(['shield', 'transfer', 'unshield'] as const)('does not report confirmed %s as failed when history persistence fails', async kind => {
       const log = jest.spyOn(console, 'error').mockImplementation(() => {})
-      shieldedTokensRepository.remember.mockRejectedValueOnce(new Error('Storage unavailable'))
+      shieldedTokensRepository.recordConfirmedTransfer.mockRejectedValueOnce(new Error('Storage unavailable'))
       try {
         expect(await run(kind)).toMatchObject({ stHash: 'stHash', tokenId: TOKEN_ID, amount: '10' })
         expect(log).toHaveBeenCalledWith(expect.stringContaining('stHash confirmed'), expect.any(Error))
@@ -332,13 +340,13 @@ describe('shielded token pools', () => {
         (shielded.confirmSpend as jest.Mock).mockRejectedValueOnce(new Error('Outcome unknown'))
       }
       await expect(run(kind)).rejects.toThrow('Outcome unknown')
-      expect(shieldedTokensRepository.remember).not.toHaveBeenCalled()
+      expect(shieldedTokensRepository.recordConfirmedTransfer).not.toHaveBeenCalled()
     })
 
     it('does not convert a broadcast failure into success or record history', async () => {
       sdk.stateTransitions.broadcast.mockRejectedValueOnce(new Error('Broadcast unavailable'))
       await expect(run('transfer')).rejects.toThrow('Broadcast failed for token operation stHash')
-      expect(shieldedTokensRepository.remember).not.toHaveBeenCalled()
+      expect(shieldedTokensRepository.recordConfirmedTransfer).not.toHaveBeenCalled()
     })
   })
 })

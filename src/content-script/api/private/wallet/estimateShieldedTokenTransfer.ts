@@ -4,7 +4,7 @@ import { APIHandler } from '../../APIHandler'
 import { WalletRepository } from '../../../repository/WalletRepository'
 import { DashPlatformSDK } from 'dash-platform-sdk'
 import { ShieldedService } from '../../../services/ShieldedService'
-import { computeShieldedTokenFee, maxShieldedTokenSpend, selectTokenNotes } from '../../../../utils'
+import { computeShieldedTokenFee, maxShieldedTokenSpend, selectTokenNotes, validateShieldedTokenAccount } from '../../../../utils'
 import {
   EstimateShieldedTokenTransferPayload
 } from '../../../../types/messages/payloads/EstimateShieldedTokenTransferPayload'
@@ -80,9 +80,6 @@ export class EstimateShieldedTokenTransferHandler implements APIHandler {
     if (payload.amount != null && (typeof payload.amount !== 'string' || !/^\d+$/.test(payload.amount) || BigInt(payload.amount) <= 0n)) {
       return 'Amount must be a positive integer string of token units'
     }
-    if (payload.account != null && (!Number.isInteger(payload.account) || payload.account < 0)) {
-      return 'Account must be a non-negative integer'
-    }
     if (payload.fromAddresses != null) {
       if (!Array.isArray(payload.fromAddresses) || payload.fromAddresses.length === 0) {
         return 'fromAddresses must be a non-empty array of addresses'
@@ -92,6 +89,6 @@ export class EstimateShieldedTokenTransferHandler implements APIHandler {
       }
     }
 
-    return null
+    return validateShieldedTokenAccount(payload.account)
   }
 }

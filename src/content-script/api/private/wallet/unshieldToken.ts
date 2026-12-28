@@ -87,7 +87,7 @@ export class UnshieldTokenHandler implements APIHandler {
     // Remembered only once it landed, so a failed attempt does not put a token
     // the wallet never touched into its list.
     try {
-      await tokens.remember(payload.tokenId)
+      await tokens.recordConfirmedTransfer(payload.tokenId, account)
     } catch (e) {
       // The confirmed transfer must not look failed because local metadata did.
       console.error(`[shielded] Token operation ${stateTransition.hash(false)} confirmed, but token history could not be saved`, e)
@@ -109,9 +109,6 @@ export class UnshieldTokenHandler implements APIHandler {
     }
     if (payload.recipientId != null && !this.sdk.utils.validateIdentifier(payload.recipientId)) {
       return 'Could not decode recipient identity identifier'
-    }
-    if (payload.account != null && (!Number.isInteger(payload.account) || payload.account < 0)) {
-      return 'Account must be a non-negative integer'
     }
     if (payload.fromAddresses != null) {
       if (!Array.isArray(payload.fromAddresses) || payload.fromAddresses.length === 0) {
