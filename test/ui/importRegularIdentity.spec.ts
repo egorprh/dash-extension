@@ -57,7 +57,6 @@ class Component {
 
   render (component: () => React.ReactNode): React.ReactNode {
     this.cursor = 0
-    mockRender = this
     const tree = component()
     const effects = this.effects
     this.effects = []
@@ -110,9 +109,9 @@ function propsOf (tree: React.ReactNode, type: unknown): any {
 }
 
 function deferred<T> (): { promise: Promise<T>, resolve: (value: T) => void } {
-  let resolve!: (value: T) => void
-  const promise = new Promise<T>(done => { resolve = done })
-  return { promise, resolve }
+  let finish!: (value: T) => void
+  const promise = new Promise<T>(resolve => { finish = resolve })
+  return { promise, resolve: finish }
 }
 
 const tick = async (): Promise<void> => await new Promise(resolve => setImmediate(resolve))
@@ -140,19 +139,26 @@ async function preview (): Promise<{
 }> {
   const layout = new Component()
   const screen = new Component()
-  const renderLayout = (): OutletContext => propsOf(layout.render(Layout as () => React.ReactNode), Outlet).context
-  const renderScreen = (): React.ReactNode => screen.render(() => ImportRegularState({}))
+  const renderLayout = (): OutletContext => {
+    mockRender = layout
+    return propsOf(layout.render(Layout as () => React.ReactNode), Outlet).context
+  }
+  const renderScreen = (): React.ReactNode => {
+    mockRender = screen
+    return screen.render(() => ImportRegularState({}))
+  }
 
-  layout.render(Layout as () => React.ReactNode)
+  mockRender = layout
+  void layout.render(Layout as () => React.ReactNode)
   await tick()
   mockContext = renderLayout()
   await tick()
   mockContext = renderLayout()
   const key = propsOf(renderScreen(), PrivateKeyInput)
   key.onValueChange(key.input.id, 'synthetic-key')
-  renderScreen()
+  void renderScreen()
   propsOf(renderScreen(), Button).onClick()
-  renderScreen()
+  void renderScreen()
   await tick()
   expect(propsOf(renderScreen(), Button).children).toBe('Import Identity')
   mockAPI.getIdentities.mockClear()
@@ -166,7 +172,7 @@ beforeEach(() => {
 test('waits for the wallet list and selection before navigating', async () => {
   const { renderLayout, renderScreen } = await preview()
   const list = deferred<Array<typeof imported>>()
-  const selection = deferred<void>()
+  const selection = deferred<undefined>()
   mockAPI.getIdentities.mockReturnValueOnce(list.promise)
   mockAPI.switchIdentity.mockReturnValueOnce(selection.promise)
 
@@ -185,7 +191,7 @@ test('waits for the wallet list and selection before navigating', async () => {
   expect(mockNavigate).not.toHaveBeenCalled()
   expect(propsOf(renderScreen(), Button).disabled).toBe(true)
 
-  selection.resolve()
+  selection.resolve(undefined)
   await tick()
   expect(mockNavigate).toHaveBeenCalledWith('/home')
   expect(renderLayout().availableIdentities).toEqual([existing, imported])
@@ -197,7 +203,7 @@ test('saves and selects the first identity once when confirmation is clicked twi
   mockAPI.getCurrentIdentity.mockResolvedValueOnce(null)
   const { renderLayout, renderScreen } = await preview()
   expect(renderLayout().availableIdentities).toEqual([])
-  const save = deferred<void>()
+  const save = deferred<undefined>()
   mockAPI.importIdentity.mockReturnValueOnce(save.promise)
   mockAPI.getIdentities.mockResolvedValueOnce([imported])
 
@@ -207,7 +213,7 @@ test('saves and selects the first identity once when confirmation is clicked twi
   await tick()
   const imports = mockAPI.importIdentity.mock.calls.length
 
-  save.resolve()
+  save.resolve(undefined)
   await tick()
   expect(imports).toBe(1)
   expect(renderLayout().availableIdentities).toEqual([imported])
@@ -254,7 +260,7 @@ test('keeps the import form when saving fails', async () => {
 
 test.each(['wallet', 'network'])('ignores a delayed selection after a %s change', async changed => {
   const { renderLayout, renderScreen } = await preview()
-  const selection = deferred<void>()
+  const selection = deferred<undefined>()
   mockAPI.getIdentities.mockResolvedValueOnce([existing, imported])
   mockAPI.switchIdentity.mockReturnValueOnce(selection.promise)
 
@@ -273,7 +279,7 @@ test.each(['wallet', 'network'])('ignores a delayed selection after a %s change'
   mockContext = renderLayout()
   await tick()
 
-  selection.resolve()
+  selection.resolve(undefined)
   await tick()
   expect(mockNavigate).not.toHaveBeenCalled()
   expect(renderLayout().availableIdentities).not.toContain(imported)
