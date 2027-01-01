@@ -23,7 +23,7 @@ jest.mock('react-router-dom', () => ({
 jest.mock('dash-ui-kit/react', () => ({
   Button: () => null,
   ThemeProvider: () => null
-}), { virtual: true })
+}))
 jest.mock('../../src/ui/hooks', () => ({
   useExtensionAPI: () => mockAPI,
   useAutoLock: () => {},
