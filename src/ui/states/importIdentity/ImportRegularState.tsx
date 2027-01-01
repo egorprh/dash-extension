@@ -6,7 +6,7 @@ import type { OutletContext, SavedIdentityImport } from '../../types/OutletConte
 import { Button } from 'dash-ui-kit/react'
 import { processPrivateKey, ProcessedPrivateKey } from '../../../utils'
 import { withAccessControl } from '../../components/auth/withAccessControl'
-import { WalletType, NetworkType } from '../../../types'
+import { WalletType } from '../../../types'
 import { IdentityPreview } from '../../components/Identities'
 import { TitleBlock } from '../../components/layout/TitleBlock'
 import { Banner } from '../../components/cards'
@@ -135,8 +135,7 @@ function ImportRegularState (): React.JSX.Element {
         const privateKeyString = input.value.trim()
 
         try {
-          const network = currentNetwork as NetworkType
-          const processed = await processPrivateKey(privateKeyString, sdk, network)
+          const processed = await processPrivateKey(privateKeyString, sdk, currentNetwork)
           validIdentities.push(processed)
         } catch (e) {
           setInputError(input.id, true)
@@ -151,8 +150,7 @@ function ImportRegularState (): React.JSX.Element {
             .filter(input => invalidInputIds.includes(input.id))
             .map(async input => {
               try {
-                const network = currentNetwork as NetworkType
-                await processPrivateKey(input.value.trim(), sdk, network)
+                await processPrivateKey(input.value.trim(), sdk, currentNetwork)
                 return false // No decoding error
               } catch (e) {
                 return true
